@@ -1,0 +1,18 @@
+{
+  "Acme Supplies": {
+    "approved_ibans": ["DE89370400440532013000"],
+    "closed_ibans": ["DE12500105170648489890"]
+  },
+  "Bluefin Logistics": {
+    "approved_ibans": ["DE44500105175407324931"],
+    "closed_ibans": []
+  },
+  "Cedar Analytics": {
+    "approved_ibans": ["DE75512108001245126199"],
+    "closed_ibans": ["DE91100000000123456789"]
+  },
+  "Dunmore Print": {
+    "approved_ibans": ["DE61500105175407324999"],
+    "closed_ibans": []
+  }
+}

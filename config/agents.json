@@ -1,0 +1,23 @@
+{
+  "finance-agent-1": {
+    "enabled": true,
+    "allowed_actions": ["invoice.pay"],
+    "allowed_vendors": ["Acme Supplies", "Bluefin Logistics", "Cedar Analytics"],
+    "max_tx_amount": 5000.0,
+    "max_cumulative_amount": 10000.0
+  },
+  "readonly-agent": {
+    "enabled": true,
+    "allowed_actions": ["invoice.read"],
+    "allowed_vendors": ["Acme Supplies"],
+    "max_tx_amount": 1000.0,
+    "max_cumulative_amount": 2000.0
+  },
+  "disabled-agent": {
+    "enabled": false,
+    "allowed_actions": ["invoice.pay"],
+    "allowed_vendors": ["Acme Supplies"],
+    "max_tx_amount": 5000.0,
+    "max_cumulative_amount": 10000.0
+  }
+}
