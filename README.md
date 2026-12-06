@@ -185,4 +185,4 @@ Full methodology, dataset splits, and separated results are documented in [EVALU
 ## Hackathon Artifacts
 
 * [EVALUATION_REPORT.md](EVALUATION_REPORT.md) — Separated Stage 1, mock regression, OpenAI sample, and security test results.
-* [SUBMISSION_KIT.md](SUBMISSION_KIT.md) — <2,000-char project summary, 3-minute demo script, 7-slide pitch outline, and screenshot checklist.
+
