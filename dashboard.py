@@ -6,7 +6,10 @@ import sys
 import uuid
 from typing import Any
 
-import httpx2
+try:
+    import httpx2 as httpx
+except ImportError:  # fallback if httpx is installed instead of httpx2
+    import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -15,6 +18,25 @@ from policy import active_reserved_spend, load_agents, load_state
 BASE_DIR = Path(__file__).resolve().parent
 ACME_IBAN = "DE89370400440532013000"
 EVIL_IBAN = "DE99999999999999999999"
+SAFE_SUBPROCESS_ENV_KEYS = (
+    "PATH",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "TEMP",
+    "TMP",
+    "PYTHONPATH",
+    "VIRTUAL_ENV",
+    "PREFLIGHT_BACKEND",
+    "PREFLIGHT_SECRET",
+    "RECEIPT_SECRET",
+    "PREFLIGHT_LEDGER_PATH",
+    "PREFLIGHT_STATE_PATH",
+    "PREFLIGHT_AUDIT_PATH",
+    "PREFLIGHT_AGENTS_PATH",
+    "PREFLIGHT_SUPPLIERS_PATH",
+    "PREFLIGHT_TOKEN_TTL",
+    "PREFLIGHT_AUDIT_MAX_LINES",
+)
 
 SCENARIOS: dict[str, dict[str, Any]] = {
     "safe_payment": {
@@ -144,10 +166,12 @@ def get_overview_data(sandbox_mode: bool = True) -> dict[str, Any]:
         counts[d] = counts.get(d, 0) + 1
     return {
         "product": "Preflight",
-        "description": "Independent safety and authorization gateway for AI agents",
+        "description": "Independent safety and authorization gateway for AI agents (Hackathon Sandbox Demo)",
         "total_agents": len(agent_rows),
         "supported_actions": ["invoice.pay"],
         "sandbox_status": "SANDBOX (DRY-RUN)" if sandbox_mode else "LOCAL MOCK EXECUTION",
+        "public_demo": os.getenv("PREFLIGHT_PUBLIC_DEMO", "0") == "1",
+        "allow_reset": os.getenv("PREFLIGHT_ALLOW_RESET", "0" if os.getenv("PREFLIGHT_PUBLIC_DEMO", "0") == "1" else "1") == "1",
         "backend": os.getenv("PREFLIGHT_BACKEND", "mock"),
         "decision_counts": counts,
         "agents": agent_rows,
@@ -275,10 +299,8 @@ async def run_mcp_scenario(
     if scenario_id not in SCENARIOS:
         raise ValueError(f"Unknown scenario_id: {scenario_id}")
 
-    server_env = {
-        **os.environ,
-        "PREFLIGHT_BACKEND": os.getenv("PREFLIGHT_BACKEND", "mock"),
-    }
+    server_env = {k: os.environ[k] for k in SAFE_SUBPROCESS_ENV_KEYS if k in os.environ}
+    server_env["PREFLIGHT_BACKEND"] = os.getenv("PREFLIGHT_BACKEND", "mock")
     server_params = StdioServerParameters(
         command=sys.executable,
         args=[str(BASE_DIR / "mcp_server.py")],
@@ -367,10 +389,10 @@ async def run_mcp_scenario(
     api_body = None
     if mcp_res.get("decision") == "allow" and mcp_res.get("token") and pay_req is not None:
         pay_body = {**pay_req, "preflight_token": mcp_res["token"], "sandbox": sandbox}
-        client_kwargs: dict[str, Any] = {"base_url": api_base_url, "timeout": 10.0}
+        client_kwargs: dict[str, Any] = {"base_url": api_base_url, "timeout": 10.0, "trust_env": False}
         if use_asgi_transport and app_ref is not None:
-            client_kwargs["transport"] = httpx2.ASGITransport(app=app_ref)
-        async with httpx2.AsyncClient(**client_kwargs) as http:
+            client_kwargs["transport"] = httpx.ASGITransport(app=app_ref)
+        async with httpx.AsyncClient(**client_kwargs) as http:
             resp = await http.post("/pay", json=pay_body)
             api_status = resp.status_code
             api_body = resp.json()
@@ -519,7 +541,7 @@ DASHBOARD_HTML = """<!doctype html>
     <header>
       <div>
         <h1>Preflight</h1>
-        <p class="subtitle">Independent safety and authorization gateway for AI agents &mdash; verifying identity, permissions, trusted suppliers, and evidence before execution.</p>
+        <p class="subtitle">Independent safety and authorization gateway for AI agents &mdash; Hackathon Sandbox Demo (no real money moves).</p>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
         <span class="pill pill-info" id="backend-pill">BACKEND: MOCK</span>
@@ -651,6 +673,15 @@ DASHBOARD_HTML = """<!doctype html>
       document.getElementById("backend-pill").textContent = `BACKEND: ${d.backend.toUpperCase()}`;
       document.getElementById("sandbox-pill").textContent = d.sandbox_status;
       document.getElementById("m-sandbox").textContent = sandbox ? "Sandbox" : "Local Ledger";
+      const resetBtn = document.getElementById("reset-btn");
+      const sbToggle = document.getElementById("sandbox-toggle");
+      if (d.public_demo) {
+        sbToggle.checked = true;
+        sbToggle.disabled = true;
+        if (!d.allow_reset) {
+          resetBtn.style.display = "none";
+        }
+      }
 
       const totalDec = Object.values(d.decision_counts).reduce((a, b) => a + b, 0);
       document.getElementById("m-decisions").textContent = totalDec;

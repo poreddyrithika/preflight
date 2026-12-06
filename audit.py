@@ -34,7 +34,12 @@ def log_event(
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(entry, sort_keys=True)
+    max_lines = int(os.getenv("PREFLIGHT_AUDIT_MAX_LINES", "0") or "0")
     with _lock:
         with open(path, "a", encoding="utf-8") as f:
             f.write(line + "\n")
+        if max_lines > 0:
+            existing = path.read_text(encoding="utf-8").splitlines()
+            if len(existing) > max_lines:
+                path.write_text("\n".join(existing[-max_lines:]) + "\n", encoding="utf-8")
     return entry

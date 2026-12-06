@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.git
+.venv
+venv
+__pycache__
+*.pyc
+cache
+state
+logs
+demo_run
+demo_video
+docs
+ledger.json
+calibration.json
+results.json

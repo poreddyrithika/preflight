@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: preflight-gateway
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn mock_api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.2"
+      - key: PREFLIGHT_BACKEND
+        value: mock
+      - key: PREFLIGHT_PUBLIC_DEMO
+        value: "1"
+      - key: PREFLIGHT_FORCE_SANDBOX
+        value: "1"
+      - key: PREFLIGHT_ALLOW_RESET
+        value: "0"
+      - key: PREFLIGHT_TOKEN_TTL
+        value: "30"
+      - key: PREFLIGHT_AUDIT_MAX_LINES
+        value: "300"
+      - key: PREFLIGHT_LEDGER_PATH
+        value: /tmp/preflight_ledger.json
+      - key: PREFLIGHT_STATE_PATH
+        value: /tmp/preflight_state.json
+      - key: PREFLIGHT_AUDIT_PATH
+        value: /tmp/preflight_audit.jsonl
+      - key: PREFLIGHT_SECRET
+        generateValue: true
+      - key: RECEIPT_SECRET
+        generateValue: true
+      - key: PREFLIGHT_ADMIN_KEY
+        generateValue: true

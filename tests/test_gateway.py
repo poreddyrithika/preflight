@@ -549,6 +549,91 @@ class PreflightGatewayTests(unittest.TestCase):
             self.assertEqual(rst.status_code, 200)
             self.assertEqual(self.client.get("/api/overview").json()["audit"], [])
 
+    def test_public_demo_security_guards(self):
+        mock_api._rate_buckets.clear()
+        with patch.dict(
+            os.environ,
+            {
+                "PREFLIGHT_BACKEND": "mock",
+                "PREFLIGHT_PUBLIC_DEMO": "1",
+                "PREFLIGHT_FORCE_SANDBOX": "1",
+                "PREFLIGHT_ALLOW_RESET": "0",
+                "PREFLIGHT_ADMIN_KEY": "admin-key-xyz",
+                "PREFLIGHT_WRITE_RPM": "20",
+            },
+            clear=False,
+        ):
+            h = self.client.get("/health")
+            self.assertEqual(h.status_code, 200)
+            self.assertTrue(h.json()["public_demo"])
+
+            # Unauthenticated reset blocked
+            r_no_auth = self.client.post("/api/demo/reset")
+            self.assertEqual(r_no_auth.status_code, 403)
+            self.assertEqual(r_no_auth.json()["error"]["code"], "ADMIN_RESET_DISABLED")
+
+            # Direct non-sandbox /pay rejected
+            r_live = self.client.post(
+                "/pay",
+                json={
+                    "agent_id": "finance-agent-1",
+                    "action_type": "invoice.pay",
+                    "invoice_id": "INV-PUB-1",
+                    "vendor": "Acme Supplies",
+                    "amount": 100.0,
+                    "currency": "USD",
+                    "iban": ACME_IBAN,
+                    "idempotency_key": "pub-1",
+                    "sandbox": False,
+                },
+            )
+            self.assertEqual(r_live.status_code, 403)
+            self.assertEqual(r_live.json()["error"]["code"], "SANDBOX_ONLY")
+
+            # Oversized input rejected
+            r_big = self.client.post(
+                "/pay",
+                json={
+                    "agent_id": "finance-agent-1",
+                    "action_type": "invoice.pay",
+                    "invoice_id": "X" * 200,
+                    "vendor": "Acme Supplies",
+                    "amount": 100.0,
+                    "currency": "USD",
+                    "iban": ACME_IBAN,
+                    "idempotency_key": "pub-2",
+                    "sandbox": True,
+                },
+            )
+            self.assertEqual(r_big.status_code, 422)
+
+            # Demo run forces sandbox even if sandbox=False requested
+            r_demo = self.client.post("/api/demo/run", json={"scenario_id": "safe_payment", "sandbox": False})
+            self.assertEqual(r_demo.status_code, 200)
+            self.assertEqual(r_demo.json()["final_status"], "EXECUTED")
+            self.assertTrue(r_demo.json()["payment_api"]["sandbox"])
+
+            # Admin reset works only with valid X-Admin-Key
+            r_adm = self.client.post("/api/demo/reset", headers={"x-admin-key": "admin-key-xyz"})
+            self.assertEqual(r_adm.status_code, 200)
+
+        # Rate limiter triggers 429 when write RPM exceeded
+        mock_api._rate_buckets.clear()
+        with patch.dict(
+            os.environ,
+            {
+                "PREFLIGHT_PUBLIC_DEMO": "1",
+                "PREFLIGHT_WRITE_RPM": "2",
+            },
+            clear=False,
+        ):
+            for idx in range(2):
+                r = self.client.post("/api/demo/reset")
+                self.assertEqual(r.status_code, 403)
+            r3 = self.client.post("/api/demo/reset")
+            self.assertEqual(r3.status_code, 429)
+            self.assertEqual(r3.json()["error"]["code"], "RATE_LIMITED")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,10 @@ import shutil
 import sys
 import tempfile
 
-import httpx2
+try:
+    import httpx2 as httpx
+except ImportError:
+    import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
@@ -60,7 +63,7 @@ async def run_demo(api_url: str, work_dir: Path) -> None:
             tool_names = [t.name for t in tools_res.tools]
             print(f"[MCP] Connected over stdio. Discovered tools: {tool_names}")
 
-            async with httpx2.AsyncClient(base_url=api_url, timeout=10.0) as http:
+            async with httpx.AsyncClient(base_url=api_url, timeout=10.0) as http:
                 # Scenario A: Safe payment (ALLOW -> sandbox payment)
                 payload_a = {
                     "invoice_id": "INV-DEMO-A",
