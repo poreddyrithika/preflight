@@ -31,6 +31,7 @@ cache/llm_cache.json
 state/
 logs/
 demo_run/
+demo_video/voiceover_script.txt
 
 # OS & editor files
 .DS_Store

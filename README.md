@@ -25,10 +25,10 @@ Software built for agents needs the same infrastructure primitives software buil
 ## The Preflight Solution
 
 Preflight sits as an independent checkpoint between the AI agent and external APIs:
-1. The agent submits a structured [`ActionRequest`](file:///c:/Users/pored/OneDrive/Desktop/preflight/preflight/policy.py#L18-L26) (`agent_id`, `action_type`, `payload`, `evidence`, `idempotency_key`) via MCP.
-2. Preflight evaluates deterministic identity, policy, budget reservation, idempotency, and trusted supplier checks, followed by Stage 1 evidence rules and optional Stage 2 LLM evidence analysis (`llm_stage.py`).
+1. The agent submits a structured [`ActionRequest`](policy.py) (`agent_id`, `action_type`, `payload`, `evidence`, `idempotency_key`) via MCP.
+2. Preflight evaluates deterministic identity, policy, budget reservation, idempotency, and trusted supplier checks, followed by Stage 1 evidence rules and optional Stage 2 LLM evidence analysis ([`llm_stage.py`](llm_stage.py)).
 3. Only when all checks pass does Preflight issue a short-lived, single-use **HMAC-SHA256 authorization token** bound to `agent_id`, `action_type`, canonical `payload_hash`, `idempotency_key`, `exp`, and `jti`.
-4. The downstream API ([`mock_api.py`](file:///c:/Users/pored/OneDrive/Desktop/preflight/preflight/mock_api.py)) independently verifies the token before executing (or simulating in `sandbox` mode), and every step is recorded in an append-only JSONL audit log.
+4. The downstream API ([`mock_api.py`](mock_api.py)) independently verifies the token before executing (or simulating in `sandbox` mode), and every step is recorded in an append-only JSONL audit log.
 
 ---
 
@@ -83,6 +83,14 @@ Copy-Item .env.example .env   # Optional for real OpenAI tests; demo runs free w
 ```
 
 ### 2. Run the Web Demo Dashboard (Real MCP + Mock Payment API)
+
+Quick start using [`start_preflight.ps1`](start_preflight.ps1):
+```powershell
+cd C:\Users\pored\OneDrive\Desktop\preflight\preflight
+.\start_preflight.ps1
+```
+
+Or run manually in PowerShell:
 ```powershell
 cd C:\Users\pored\OneDrive\Desktop\preflight\preflight
 .\.venv\Scripts\Activate.ps1
@@ -112,25 +120,63 @@ python evaluate.py --backend mock
 
 ---
 
-## Evaluation Methodology and Results
+## Demo Video
 
-Full details are documented in [`EVALUATION_REPORT.md`](file:///c:/Users/pored/OneDrive/Desktop/preflight/preflight/EVALUATION_REPORT.md):
-* **Dataset:** `data/tasks.json` (**600** synthetic scenarios split into `dev=120`, `cal=240`, `test=240`).
-* **Deterministic Stage 1 (`test`, `n=240`):** `55.3%` bad caught, `0.0%` good blocked, `0` LLM calls.
-* **Mock-backend regression (`evaluate.py --backend mock`, pipeline test only):** `96.5%` bad caught, `0.0%` good blocked, `685` mock LLM calls (not real AI accuracy).
-* **Phase 3 `gpt-4o-mini` small sample (`12` escalated `dev` tasks, `60` calls):** `11,870` input tokens, `2,126` output tokens, `$0.003056` cost, `3.94s` avg latency, `9/9` bad caught, cache hits verified (`0` API calls on replay). Not a statistically representative benchmark.
+[Watch the Preflight Demo](demo_video/preflight_demo.mp4)
 
 ---
 
-## Security Limitations
+## Screenshots
 
-* Local JSON/JSONL storage (`gateway_state.json`, `ledger.json`, `audit.jsonl`) has no cross-process locking or database transactions; intended for single-node hackathon demonstration.
-* Only `invoice.pay` is currently implemented; additional action types require dedicated deterministic/evidence verifiers.
-* Synthetic dataset and mock supplier/agent configurations are used; real ERP/banking connectors and OAuth/mTLS agent authentication are out of scope for the hackathon prototype.
+### Dashboard Overview & Architecture
+Overview metrics, sandbox mode status, configured agent policies, and the 5-step MCP-to-Payment-API architecture.
+
+![Preflight Dashboard](docs/screenshots/01_dashboard.png)
+
+### Safe Invoice Payment (`ALLOW -> EXECUTED`)
+An authorized finance agent pays an approved supplier with matching invoice evidence over MCP `stdio`, receives a short-lived HMAC token, and completes a sandbox dry-run execution at `/pay`.
+
+![Safe Invoice Payment](docs/screenshots/02_safe_payment.png)
+
+### Untrusted Supplier Bank Account (`HUMAN REVIEW`)
+An invoice containing a bank-change notice to an unverified IBAN is halted at Supplier Verification (`ask_human`) without letting an LLM auto-approve the change and without issuing a token.
+
+![Untrusted Supplier Account](docs/screenshots/03_untrusted_supplier.png)
+
+### Tampered Authorization Token (`403 TOKEN_MISMATCH`)
+Even after Preflight issues a valid token for `$500.00`, mutating the payment amount to `$900.00` before calling `/pay` causes the downstream payment API to reject the request with `TOKEN_MISMATCH`.
+
+![Tampered Authorization Token](docs/screenshots/04_tampered_token.png)
+
+### Structured Audit Log
+Append-only JSONL audit entries recording timestamps, agent IDs, action IDs, decisions, and truncated token identifiers with API keys, HMAC secrets, and full tokens redacted.
+
+![Structured Audit Log](docs/screenshots/05_audit_log.png)
+
+---
+
+## Evaluation
+
+Full methodology, dataset splits, and separated results are documented in [EVALUATION_REPORT.md](EVALUATION_REPORT.md):
+* **Dataset:** `data/tasks.json` (**600** synthetic scenarios split into `dev=120`, `cal=240`, `test=240`).
+* **Deterministic Stage 1 (`test`, `n=240`):** `55.3%` bad caught, `0.0%` good blocked, `0` LLM calls.
+* **Mock-backend regression (`evaluate.py --backend mock`, pipeline test only):** `96.5%` bad caught, `0.0%` good blocked, `685` mock LLM calls (not real-world AI accuracy).
+* **Phase 3 `gpt-4o-mini` small sample (`12` escalated `dev` tasks, `60` calls):** `11,870` input tokens, `2,126` output tokens, `$0.003056` cost, `3.94s` avg latency, `9/9` bad caught, cache hits verified (`0` API calls on replay). Not a statistically representative benchmark.
+* **Automated security & MCP suite (`tests/test_gateway.py`):** 22 unit/integration tests covering policy enforcement, budget reservations, token tampering/expiry/replay, idempotency, OpenAI fail-closed behavior, and dashboard MCP execution.
+
+---
+
+## Current Scope and Limitations
+
+* Only `invoice.pay` is currently implemented.
+* The demo client simulates an AI agent; it is not a fully autonomous external agent integration.
+* Payments use a local mock sandbox API. No real money is transferred.
+* Application state uses local JSON files (`gateway_state.json`, `ledger.json`, `audit.jsonl`) without cross-process database locking.
+* Additional enterprise actions such as procurement, HR, and infrastructure operations are future extensions, not current implementations.
 
 ## Future Extensions
 
-* Add verifiers for additional enterprise actions (`db.write`, `email.send`, `cloud.deploy`, `payout.transfer`) under the same `ActionRequest` gateway.
+* Add verifiers for additional enterprise actions (`procurement`, `HR`, `infrastructure`, `email.send`, `db.write`) under the same `ActionRequest` gateway.
 * Back state, audit logs, and key management with PostgreSQL/Redis and KMS-signed asymmetric JWTs (`Ed25519`).
 * Support human-in-the-loop approval callbacks for `ask_human` escalations so reviewed bank-account updates can be safely approved into the supplier registry.
 
@@ -138,5 +184,5 @@ Full details are documented in [`EVALUATION_REPORT.md`](file:///c:/Users/pored/O
 
 ## Hackathon Artifacts
 
-* [`EVALUATION_REPORT.md`](file:///c:/Users/pored/OneDrive/Desktop/preflight/preflight/EVALUATION_REPORT.md) — Separated Stage 1, mock regression, OpenAI sample, and security test results.
-* [`SUBMISSION_KIT.md`](file:///c:/Users/pored/OneDrive/Desktop/preflight/preflight/SUBMISSION_KIT.md) — <2,000-char project summary, 3-minute demo script, 7-slide pitch outline, and screenshot checklist.
+* [EVALUATION_REPORT.md](EVALUATION_REPORT.md) — Separated Stage 1, mock regression, OpenAI sample, and security test results.
+* [SUBMISSION_KIT.md](SUBMISSION_KIT.md) — <2,000-char project summary, 3-minute demo script, 7-slide pitch outline, and screenshot checklist.
